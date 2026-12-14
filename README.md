@@ -30,7 +30,7 @@ Install `ncnn` on the Raspberry Pi for NCNN execution. The benchmark accepts PyT
 python scripts/benchmark_rpi5_edge.py --models yolo11n=path/to/yolo11n.pt gms_yolo=path/to/gms_yolo.pt --test-dir path/to/images/test --data data.yaml --threads 4 --warmup 5 --cycles 5
 ```
 
-See [release scope and verification](results/RESULTS.md) for the artifacts and validation of this source package.
+Supply your own YOLO-format dataset and compatible model checkpoints to run the examples.
 
 ## Manuscript
 
