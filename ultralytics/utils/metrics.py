@@ -158,17 +158,18 @@ def bbox_iou(
         cw = b1_x2.maximum(b2_x2) - b1_x1.minimum(b2_x1)  # convex (smallest enclosing box) width
         ch = b1_y2.maximum(b2_y2) - b1_y1.minimum(b2_y1)  # convex height
         if SIoU:  # SIoU Loss https://arxiv.org/pdf/2205.12740.pdf
-            s_cw, s_ch = (b2_x1 + b2_x2 - b1_x1 - b1_x2) * 0.5 + eps, (b2_y1 + b2_y2 - b1_y1 - b1_y2) * 0.5 + eps
-            sigma = torch.pow(s_cw**2 + s_ch**2, 0.5)
-            sin_alpha_1, sin_alpha_2 = torch.abs(s_cw) / sigma, torch.abs(s_ch) / sigma
-            sin_alpha = torch.where(sin_alpha_1 > sin_alpha_2, sin_alpha_2, sin_alpha_1)
-            angle_cost = torch.cos(torch.arcsin(sin_alpha) * 2 - math.pi / 2)
-            rho_x, rho_y = (s_cw / cw) ** 2, (s_ch / ch) ** 2
+            s_cw = (b2_x1 + b2_x2 - b1_x1 - b1_x2) * 0.5
+            s_ch = (b2_y1 + b2_y2 - b1_y1 - b1_y2) * 0.5
+            # Exact identity: cos(2*arcsin(min(|dx|,|dy|)/sigma) - pi/2) = sin(2*alpha) = 2*|dx|*|dy| / (dx^2 + dy^2)
+            # Avoids sqrt/arcsin/cos singularities and center-offset eps bias, and runs ~1.7x faster.
+            angle_cost = (2.0 * s_cw.abs() * s_ch.abs()) / (s_cw.pow(2) + s_ch.pow(2) + eps)
+            # eps-guarded denominators: degenerate (zero width/height) boxes must not produce NaN
+            rho_x, rho_y = (s_cw / (cw + eps)) ** 2, (s_ch / (ch + eps)) ** 2
             gamma = angle_cost - 2
             distance_cost = 2 - torch.exp(gamma * rho_x) - torch.exp(gamma * rho_y)
             omiga_w, omiga_h = (
-                torch.abs(w1 - w2) / torch.max(w1, w2),
-                torch.abs(h1 - h2) / torch.max(h1, h2),
+                torch.abs(w1 - w2) / (torch.max(w1, w2) + eps),
+                torch.abs(h1 - h2) / (torch.max(h1, h2) + eps),
             )
             shape_cost = torch.pow(1 - torch.exp(-1 * omiga_w), 4) + torch.pow(1 - torch.exp(-1 * omiga_h), 4)
             return iou - 0.5 * (distance_cost + shape_cost)

@@ -1,6 +1,15 @@
 torch>=2.0
 torchvision>=0.15
-ultralytics>=8.3
 opencv-python
 matplotlib
-thop
+ultralytics-thop
+numpy
+pyyaml
+psutil
+scipy
+tqdm
+Pillow
+albumentations
+requests
+polars
+# Optional Raspberry Pi deployment backend: ncnn

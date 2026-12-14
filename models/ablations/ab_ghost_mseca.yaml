@@ -1,0 +1,37 @@
+# Ablation: YOLO11n + C3GhostV3 + MSECA
+architecture_revision: repghost-dfc-ablation-ghost-mseca
+nc: 1
+scales:
+  n: [0.50, 0.25, 1024]
+
+backbone:
+  - [-1, 1, Conv, [64, 3, 2]]
+  - [-1, 1, GhostConv, [128, 3, 2]]
+  - [-1, 1, C3GhostV3, [128, 1]]
+  - [-1, 1, GhostConv, [256, 3, 2]]
+  - [-1, 1, C3GhostV3, [256, 1]]
+  - [-1, 1, GhostConv, [512, 3, 2]]
+  - [-1, 1, C3GhostV3, [512, 1]]
+  - [-1, 1, GhostConv, [1024, 3, 2]]
+  - [-1, 1, C3GhostV3, [1024, 1]]
+  - [-1, 1, SPPF, [1024, 5]]
+  - [-1, 2, C2PSA, [1024]]
+
+head:
+  - [-1, 1, nn.Upsample, [None, 2, "nearest"]]
+  - [[-1, 6], 1, Concat, [1]]
+  - [-1, 1, MSECA, [512]]              # 13
+  - [-1, 1, C3GhostV3, [512, 1]]       # 14
+  - [-1, 1, nn.Upsample, [None, 2, "nearest"]]
+  - [[-1, 4], 1, Concat, [1]]
+  - [-1, 1, MSECA, [256]]              # 17
+  - [-1, 1, C3GhostV3, [256, 1]]       # 18
+  - [-1, 1, GhostConv, [256, 3, 2]]
+  - [[-1, 14], 1, Concat, [1]]
+  - [-1, 1, MSECA, [512]]              # 21
+  - [-1, 1, C3GhostV3, [512, 1]]       # 22
+  - [-1, 1, GhostConv, [512, 3, 2]]
+  - [[-1, 10], 1, Concat, [1]]
+  - [-1, 1, MSECA, [1024]]             # 25
+  - [-1, 1, C3GhostV3, [1024, 1]]      # 26
+  - [[18, 22, 26], 1, Detect, [nc]]

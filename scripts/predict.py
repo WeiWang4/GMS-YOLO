@@ -4,7 +4,10 @@ Usage:
     python scripts/predict.py --weights runs/detect/xxx/weights/best.pt --source image_or_video_or_dir
 """
 import argparse
+import sys
+from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from ultralytics import YOLO
 
 

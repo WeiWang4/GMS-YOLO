@@ -246,6 +246,29 @@ class BaseModel(torch.nn.Module):
         if c:
             LOGGER.info(f"{sum(dt):10.2f} {'-':>10s} {'-':>10s}  Total")
 
+    @torch.no_grad()
+    def _fuse_raw_conv_bn(self):
+        """Fold raw ``nn.Sequential(nn.Conv2d, nn.BatchNorm2d)`` pairs used by custom modules.
+
+        GhostBottleneckV3 (conv_dw / shortcut), DFCAttention, GhostModuleV3* and GAM_Attention build Conv-BN
+        with plain torch layers, which the standard ``Conv``-based fusion below never touches. Leaving them
+        unfused keeps ~50+ BatchNorm layers in the deployed C3GhostV3 model and inflates measured latency.
+        Exact in eval mode (BN uses running statistics).
+        """
+        pairs = []
+        for mod in self.model.modules():
+            if isinstance(mod, torch.nn.Sequential):
+                kids = list(mod._modules.items())
+                for (n1, a), (n2, b) in zip(kids, kids[1:]):
+                    if (type(a) is torch.nn.Conv2d and type(b) is torch.nn.BatchNorm2d
+                            and a.out_channels == b.num_features):
+                        pairs.append((mod, n1, a, n2, b))
+        if pairs:
+            self.eval()
+        for mod, n1, a, n2, b in pairs:
+            mod._modules[n1] = fuse_conv_and_bn(a, b)
+            del mod._modules[n2]
+
     def fuse(self, verbose=True):
         """Fuse Conv/ConvTranspose and BatchNorm layers, and reparameterize RepConv/RepVGGDW for improved efficiency.
 
@@ -255,7 +278,17 @@ class BaseModel(torch.nn.Module):
         Returns:
             (torch.nn.Module): The fused model is returned.
         """
+        # Collapse Ghost training branches before standard Conv-BN fusion.
+        # New modules are opt-in; legacy checkpoint architectures stay intact.
+        ghost_modules = [module for module in self.model.modules()
+                         if getattr(module, "_is_ghost_reparam", False)]
+        if ghost_modules:
+            self.eval()  # fusion uses BatchNorm running statistics
+        for module in ghost_modules:
+            module.switch_to_deploy()
+        fused_any = False
         if not self.is_fused():
+            fused_any = True
             for m in self.model.modules():
                 if isinstance(m, (Conv, Conv2, DWConv)) and hasattr(m, "bn"):
                     if isinstance(m, Conv2):
@@ -275,6 +308,10 @@ class BaseModel(torch.nn.Module):
                     m.forward = m.forward_fuse
                 if isinstance(m, Detect) and getattr(m, "end2end", False):
                     m.fuse()  # remove one2many head
+        # Fuse raw nn.Sequential(Conv2d, BatchNorm2d) AFTER standard Conv fusion so that
+        # removing raw BNs cannot drop BN count below is_fused()'s threshold and skip Conv fusion.
+        self._fuse_raw_conv_bn()
+        if fused_any:
             self.info(verbose=verbose)
 
         return self

@@ -1,0 +1,446 @@
+{
+  "timestamp": "2026-12-03 21:27:52",
+  "system_info": {
+    "platform": "Linux-6.12.75+rpt-rpi-2712-aarch64-with-glibc2.41",
+    "machine": "aarch64",
+    "python": "3.13.5",
+    "torch": "2.9.1+cpu",
+    "cpu_count_logical": 4,
+    "cpu_count_physical": 4,
+    "total_ram_mb": 4049.72,
+    "cpu_governor": "ondemand",
+    "device_model": "Raspberry Pi 5 Model B Rev 1.0",
+    "ultralytics": "8.4.84",
+    "ultralytics_path": "/home/ww/gms_bench/ultralytics/__init__.py",
+    "ncnn_installed": true,
+    "ncnn_version": "1.0.20260114"
+  },
+  "benchmarks": [
+    {
+      "model": "yolo11n",
+      "backend": "ncnn_fp16",
+      "artifact_path": "rpi5_benchmark_results/yolo11n_ncnn_model",
+      "model_size_mb": 5.059,
+      "imgsz": 640,
+      "threads": 4,
+      "num_test_images": 184,
+      "warmup_iters": 5,
+      "cycles": 5,
+      "per_cycle_fps": [
+        13.315,
+        13.272,
+        13.255,
+        13.287,
+        13.285
+      ],
+      "per_cycle_latency_ms": [
+        75.104,
+        75.345,
+        75.442,
+        75.26,
+        75.273
+      ],
+      "per_cycle_pure_infer_ms": [
+        66.289,
+        66.572,
+        66.638,
+        66.489,
+        66.469
+      ],
+      "per_cycle_pure_infer_fps": [
+        15.085,
+        15.021,
+        15.006,
+        15.04,
+        15.045
+      ],
+      "fps_mean": 13.28,
+      "fps_sd": 0.02,
+      "latency_ms_mean": 75.28,
+      "latency_ms_sd": 0.12,
+      "pure_infer_ms_mean": 66.49,
+      "pure_infer_ms_sd": 0.13,
+      "pure_infer_fps_mean": 15.04,
+      "pure_infer_fps_sd": 0.03,
+      "preprocess_ms_mean": 3.01,
+      "postprocess_ms_mean": 1.9,
+      "resources": {
+        "peak_rss_mb": 359.25,
+        "mean_rss_mb": 359.11,
+        "mean_process_cpu_pct_raw": 345.15,
+        "mean_process_cpu_pct_normalized": 86.29,
+        "mean_system_cpu_pct": 86.97,
+        "mean_temp_c": 58.89,
+        "max_temp_c": 60.6,
+        "definition": {
+          "peak_rss_mb": "Peak resident set size (RSS) of the benchmark Python process in MiB",
+          "mean_process_cpu_pct_raw": "Process CPU utilization summed across 4 cores (0-400%)",
+          "mean_process_cpu_pct_normalized": "Process CPU utilization normalized to total device capacity (0-100%)",
+          "mean_system_cpu_pct": "System-wide CPU utilization across all cores (0-100%)"
+        }
+      },
+      "test_accuracy": {
+        "metrics/precision(B)": 0.92146,
+        "metrics/recall(B)": 0.87064,
+        "metrics/mAP50(B)": 0.93043,
+        "metrics/mAP50-95(B)": 0.63945,
+        "fitness": 0.63945
+      }
+    },
+    {
+      "model": "yolo11n",
+      "backend": "pytorch_cpu",
+      "artifact_path": "weights/yolo11n.pt",
+      "model_size_mb": 5.236,
+      "imgsz": 640,
+      "threads": 4,
+      "num_test_images": 184,
+      "warmup_iters": 5,
+      "cycles": 5,
+      "per_cycle_fps": [
+        4.926,
+        4.935,
+        4.943,
+        4.947,
+        4.789
+      ],
+      "per_cycle_latency_ms": [
+        202.986,
+        202.647,
+        202.288,
+        202.138,
+        208.794
+      ],
+      "per_cycle_pure_infer_ms": [
+        195.991,
+        195.634,
+        195.211,
+        194.984,
+        201.759
+      ],
+      "per_cycle_pure_infer_fps": [
+        5.102,
+        5.112,
+        5.123,
+        5.129,
+        4.956
+      ],
+      "fps_mean": 4.91,
+      "fps_sd": 0.07,
+      "latency_ms_mean": 203.77,
+      "latency_ms_sd": 2.83,
+      "pure_infer_ms_mean": 196.72,
+      "pure_infer_ms_sd": 2.85,
+      "pure_infer_fps_mean": 5.08,
+      "pure_infer_fps_sd": 0.07,
+      "preprocess_ms_mean": 2.22,
+      "postprocess_ms_mean": 0.9,
+      "resources": {
+        "peak_rss_mb": 434.8,
+        "mean_rss_mb": 422.3,
+        "mean_process_cpu_pct_raw": 315.65,
+        "mean_process_cpu_pct_normalized": 78.91,
+        "mean_system_cpu_pct": 80.28,
+        "mean_temp_c": 58.69,
+        "max_temp_c": 61.15,
+        "definition": {
+          "peak_rss_mb": "Peak resident set size (RSS) of the benchmark Python process in MiB",
+          "mean_process_cpu_pct_raw": "Process CPU utilization summed across 4 cores (0-400%)",
+          "mean_process_cpu_pct_normalized": "Process CPU utilization normalized to total device capacity (0-100%)",
+          "mean_system_cpu_pct": "System-wide CPU utilization across all cores (0-100%)"
+        }
+      },
+      "test_accuracy": {
+        "metrics/precision(B)": 0.92863,
+        "metrics/recall(B)": 0.86606,
+        "metrics/mAP50(B)": 0.92919,
+        "metrics/mAP50-95(B)": 0.63654,
+        "fitness": 0.63654
+      }
+    },
+    {
+      "model": "gms_yolo_se",
+      "backend": "ncnn_fp16",
+      "artifact_path": "rpi5_benchmark_results/gms_yolo_se_ncnn_model",
+      "model_size_mb": 4.749,
+      "imgsz": 640,
+      "threads": 4,
+      "num_test_images": 184,
+      "warmup_iters": 5,
+      "cycles": 5,
+      "per_cycle_fps": [
+        14.443,
+        14.447,
+        14.431,
+        14.455,
+        14.398
+      ],
+      "per_cycle_latency_ms": [
+        69.239,
+        69.217,
+        69.297,
+        69.182,
+        69.455
+      ],
+      "per_cycle_pure_infer_ms": [
+        61.253,
+        61.237,
+        61.348,
+        61.216,
+        61.487
+      ],
+      "per_cycle_pure_infer_fps": [
+        16.326,
+        16.33,
+        16.301,
+        16.335,
+        16.264
+      ],
+      "fps_mean": 14.43,
+      "fps_sd": 0.02,
+      "latency_ms_mean": 69.28,
+      "latency_ms_sd": 0.11,
+      "pure_infer_ms_mean": 61.31,
+      "pure_infer_ms_sd": 0.11,
+      "pure_infer_fps_mean": 16.31,
+      "pure_infer_fps_sd": 0.03,
+      "preprocess_ms_mean": 3.06,
+      "postprocess_ms_mean": 1.05,
+      "resources": {
+        "peak_rss_mb": 448.05,
+        "mean_rss_mb": 448.03,
+        "mean_process_cpu_pct_raw": 348.03,
+        "mean_process_cpu_pct_normalized": 87.01,
+        "mean_system_cpu_pct": 87.72,
+        "mean_temp_c": 58.86,
+        "max_temp_c": 60.05,
+        "definition": {
+          "peak_rss_mb": "Peak resident set size (RSS) of the benchmark Python process in MiB",
+          "mean_process_cpu_pct_raw": "Process CPU utilization summed across 4 cores (0-400%)",
+          "mean_process_cpu_pct_normalized": "Process CPU utilization normalized to total device capacity (0-100%)",
+          "mean_system_cpu_pct": "System-wide CPU utilization across all cores (0-100%)"
+        }
+      },
+      "test_accuracy": {
+        "metrics/precision(B)": 0.91869,
+        "metrics/recall(B)": 0.79633,
+        "metrics/mAP50(B)": 0.88725,
+        "metrics/mAP50-95(B)": 0.52466,
+        "fitness": 0.52466
+      }
+    },
+    {
+      "model": "gms_yolo_se",
+      "backend": "pytorch_cpu",
+      "artifact_path": "weights/gms_yolo_se.pt",
+      "model_size_mb": 4.965,
+      "imgsz": 640,
+      "threads": 4,
+      "num_test_images": 184,
+      "warmup_iters": 5,
+      "cycles": 5,
+      "per_cycle_fps": [
+        5.075,
+        5.088,
+        5.101,
+        5.096,
+        5.098
+      ],
+      "per_cycle_latency_ms": [
+        197.026,
+        196.535,
+        196.048,
+        196.233,
+        196.149
+      ],
+      "per_cycle_pure_infer_ms": [
+        190.097,
+        189.626,
+        189.129,
+        189.301,
+        189.197
+      ],
+      "per_cycle_pure_infer_fps": [
+        5.26,
+        5.274,
+        5.287,
+        5.283,
+        5.285
+      ],
+      "fps_mean": 5.09,
+      "fps_sd": 0.01,
+      "latency_ms_mean": 196.4,
+      "latency_ms_sd": 0.4,
+      "pure_infer_ms_mean": 189.47,
+      "pure_infer_ms_sd": 0.4,
+      "pure_infer_fps_mean": 5.28,
+      "pure_infer_fps_sd": 0.01,
+      "preprocess_ms_mean": 2.08,
+      "postprocess_ms_mean": 0.9,
+      "resources": {
+        "peak_rss_mb": 456.94,
+        "mean_rss_mb": 456.87,
+        "mean_process_cpu_pct_raw": 318.07,
+        "mean_process_cpu_pct_normalized": 79.52,
+        "mean_system_cpu_pct": 80.5,
+        "mean_temp_c": 57.65,
+        "max_temp_c": 60.05,
+        "definition": {
+          "peak_rss_mb": "Peak resident set size (RSS) of the benchmark Python process in MiB",
+          "mean_process_cpu_pct_raw": "Process CPU utilization summed across 4 cores (0-400%)",
+          "mean_process_cpu_pct_normalized": "Process CPU utilization normalized to total device capacity (0-100%)",
+          "mean_system_cpu_pct": "System-wide CPU utilization across all cores (0-100%)"
+        }
+      },
+      "test_accuracy": {
+        "metrics/precision(B)": 0.90147,
+        "metrics/recall(B)": 0.80584,
+        "metrics/mAP50(B)": 0.88483,
+        "metrics/mAP50-95(B)": 0.52254,
+        "fitness": 0.52254
+      }
+    },
+    {
+      "model": "gms_yolo_repdfc",
+      "backend": "ncnn_fp16",
+      "artifact_path": "rpi5_benchmark_results/gms_yolo_repdfc_ncnn_model",
+      "model_size_mb": 4.958,
+      "imgsz": 640,
+      "threads": 4,
+      "num_test_images": 184,
+      "warmup_iters": 5,
+      "cycles": 5,
+      "per_cycle_fps": [
+        13.553,
+        13.648,
+        13.635,
+        13.606,
+        13.595
+      ],
+      "per_cycle_latency_ms": [
+        73.784,
+        73.272,
+        73.339,
+        73.495,
+        73.557
+      ],
+      "per_cycle_pure_infer_ms": [
+        65.798,
+        65.319,
+        65.373,
+        65.59,
+        65.637
+      ],
+      "per_cycle_pure_infer_fps": [
+        15.198,
+        15.309,
+        15.297,
+        15.246,
+        15.235
+      ],
+      "fps_mean": 13.61,
+      "fps_sd": 0.04,
+      "latency_ms_mean": 73.49,
+      "latency_ms_sd": 0.2,
+      "pure_infer_ms_mean": 65.54,
+      "pure_infer_ms_sd": 0.2,
+      "pure_infer_fps_mean": 15.26,
+      "pure_infer_fps_sd": 0.05,
+      "preprocess_ms_mean": 3.03,
+      "postprocess_ms_mean": 1.01,
+      "resources": {
+        "peak_rss_mb": 457.23,
+        "mean_rss_mb": 457.21,
+        "mean_process_cpu_pct_raw": 350.89,
+        "mean_process_cpu_pct_normalized": 87.72,
+        "mean_system_cpu_pct": 88.42,
+        "mean_temp_c": 58.46,
+        "max_temp_c": 60.05,
+        "definition": {
+          "peak_rss_mb": "Peak resident set size (RSS) of the benchmark Python process in MiB",
+          "mean_process_cpu_pct_raw": "Process CPU utilization summed across 4 cores (0-400%)",
+          "mean_process_cpu_pct_normalized": "Process CPU utilization normalized to total device capacity (0-100%)",
+          "mean_system_cpu_pct": "System-wide CPU utilization across all cores (0-100%)"
+        }
+      },
+      "test_accuracy": {
+        "metrics/precision(B)": 0.86045,
+        "metrics/recall(B)": 0.80367,
+        "metrics/mAP50(B)": 0.85298,
+        "metrics/mAP50-95(B)": 0.52034,
+        "fitness": 0.52034
+      }
+    },
+    {
+      "model": "gms_yolo_repdfc",
+      "backend": "pytorch_cpu",
+      "artifact_path": "weights/gms_yolo_repdfc.pt",
+      "model_size_mb": 5.582,
+      "imgsz": 640,
+      "threads": 4,
+      "num_test_images": 184,
+      "warmup_iters": 5,
+      "cycles": 5,
+      "per_cycle_fps": [
+        4.622,
+        4.621,
+        4.622,
+        4.615,
+        4.618
+      ],
+      "per_cycle_latency_ms": [
+        216.35,
+        216.384,
+        216.354,
+        216.663,
+        216.53
+      ],
+      "per_cycle_pure_infer_ms": [
+        209.356,
+        209.409,
+        209.398,
+        209.693,
+        209.558
+      ],
+      "per_cycle_pure_infer_fps": [
+        4.777,
+        4.775,
+        4.776,
+        4.769,
+        4.772
+      ],
+      "fps_mean": 4.62,
+      "fps_sd": 0.0,
+      "latency_ms_mean": 216.46,
+      "latency_ms_sd": 0.14,
+      "pure_infer_ms_mean": 209.48,
+      "pure_infer_ms_sd": 0.14,
+      "pure_infer_fps_mean": 4.77,
+      "pure_infer_fps_sd": 0.0,
+      "preprocess_ms_mean": 2.13,
+      "postprocess_ms_mean": 0.89,
+      "resources": {
+        "peak_rss_mb": 458.83,
+        "mean_rss_mb": 458.77,
+        "mean_process_cpu_pct_raw": 318.21,
+        "mean_process_cpu_pct_normalized": 79.55,
+        "mean_system_cpu_pct": 80.48,
+        "mean_temp_c": 57.25,
+        "max_temp_c": 59.5,
+        "definition": {
+          "peak_rss_mb": "Peak resident set size (RSS) of the benchmark Python process in MiB",
+          "mean_process_cpu_pct_raw": "Process CPU utilization summed across 4 cores (0-400%)",
+          "mean_process_cpu_pct_normalized": "Process CPU utilization normalized to total device capacity (0-100%)",
+          "mean_system_cpu_pct": "System-wide CPU utilization across all cores (0-100%)"
+        }
+      },
+      "test_accuracy": {
+        "metrics/precision(B)": 0.86748,
+        "metrics/recall(B)": 0.79273,
+        "metrics/mAP50(B)": 0.85629,
+        "metrics/mAP50-95(B)": 0.52389,
+        "fitness": 0.52389
+      }
+    }
+  ]
+}

@@ -6,17 +6,19 @@ Options: --epochs --imgsz --batch --workers --device --seed --name
 """
 import argparse
 import os
+import sys
+from pathlib import Path
 
-os.environ.setdefault('ULTRALYTICS_IOU_LOSS', 'siou')  # GMS-YOLO uses SIoU loss
-
-from ultralytics import YOLO  # noqa: E402
-
-MODEL = 'models/GMS-YOLO.yaml'
-
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
 
 def main():
     ap = argparse.ArgumentParser(description='GMS-YOLO training')
-    ap.add_argument('--data', default='data.yaml')
+    ap.add_argument('--data', default=str(ROOT / 'data.yaml'))
+    ap.add_argument('--model', default=str(ROOT / 'models/GMS-YOLO.yaml'))
+    ap.add_argument('--iou', choices=('siou', 'ciou'), default='siou')
+    ap.add_argument('--patience', type=int, default=100)
+    ap.add_argument('--pretrained', nargs='?', const=True, default=False, metavar='WEIGHTS')
     ap.add_argument('--epochs', type=int, default=300)
     ap.add_argument('--imgsz', type=int, default=640)
     ap.add_argument('--batch', type=int, default=8)
@@ -26,7 +28,12 @@ def main():
     ap.add_argument('--name', default=None)
     args = ap.parse_args()
 
-    model = YOLO(MODEL)
+    os.environ['ULTRALYTICS_IOU_LOSS'] = args.iou
+    from ultralytics import YOLO
+    from _nms import ensure_nms
+
+    ensure_nms(args.device)
+    model = YOLO(args.model)
     model.train(
         data=args.data,
         epochs=args.epochs,
@@ -37,14 +44,28 @@ def main():
         seed=args.seed,
         lr0=0.001,
         lrf=0.01,
+        nbs=64,
+        momentum=0.937,
+        weight_decay=0.0005,
+        warmup_epochs=3.0,
+        warmup_momentum=0.8,
+        warmup_bias_lr=0.1,
+        box=7.5,
+        cls=0.5,
+        dfl=1.5,
+        amp=True,
+        cos_lr=False,
+        pretrained=args.pretrained,
         resume=False,
         deterministic=True,
         plots=True,
         val=True,
         save=True,
-        project='runs/detect',
-        name=args.name or f'GMS-YOLO_s{args.seed}',
-        exist_ok=True,
+        project=str(ROOT / 'runs/detect'),
+        name=args.name or f'{Path(args.model).stem}_{args.iou}_s{args.seed}',
+        exist_ok=False,
+        optimizer="AdamW",
+        patience=args.patience,
     )
 
 

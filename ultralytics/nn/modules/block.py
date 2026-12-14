@@ -2132,25 +2132,162 @@ class GhostModuleV3Legacy(nn.Module):
         return out[:, :self.oup, :, :]
 
 
+class RepGhostConv(nn.Module):
+    """Parallel Conv-BN branches that collapse to one convolution for deployment.
+
+    A 3x3 stage additionally has a depthwise 1x1 branch. Identity-BN is
+    available only when channels match and stride is one. Branch summation
+    precedes the activation, permitting exact evaluation-mode fusion.
+    """
+
+    _is_ghost_reparam = True
+
+    def __init__(self, c1, c2, kernel_size=1, stride=1, groups=1,
+                 relu=True, num_branches=2):
+        super().__init__()
+        if kernel_size not in (1, 3) or num_branches < 1:
+            raise ValueError("RepGhostConv supports kernels 1/3 and at least one branch")
+        self.deploy = False
+        self.act = nn.ReLU(inplace=True) if relu else nn.Identity()
+        self.branches = nn.ModuleList([
+            nn.Sequential(
+                nn.Conv2d(c1, c2, kernel_size, stride, kernel_size // 2,
+                          groups=groups, bias=False),
+                nn.BatchNorm2d(c2),
+            ) for _ in range(num_branches)
+        ])
+        self.pointwise = (nn.Sequential(
+            nn.Conv2d(c1, c2, 1, stride, groups=groups, bias=False),
+            nn.BatchNorm2d(c2),
+        ) if kernel_size == 3 else None)
+        self.identity = nn.BatchNorm2d(c1) if c1 == c2 and stride == 1 else None
+
+    def forward(self, x):
+        if self.deploy:
+            return self.act(self.reparam(x))
+        out = sum(branch(x) for branch in self.branches)
+        if self.pointwise is not None:
+            out = out + self.pointwise(x)
+        if self.identity is not None:
+            out = out + self.identity(x)
+        return self.act(out)
+
+    @torch.no_grad()
+    def switch_to_deploy(self):
+        if self.deploy:
+            return self
+        if self.training:
+            raise RuntimeError("Call eval() before fusing RepGhostConv")
+        base = self.branches[0][0]
+        merged = nn.Conv2d(base.in_channels, base.out_channels, base.kernel_size,
+                           base.stride, base.padding, groups=base.groups, bias=True)
+        merged = merged.to(device=base.weight.device, dtype=base.weight.dtype)
+        weight = torch.zeros_like(merged.weight)
+        bias = torch.zeros_like(merged.bias)
+        for branch in self.branches:
+            fused = fuse_conv_and_bn(branch[0], branch[1])
+            weight.add_(fused.weight)
+            bias.add_(fused.bias)
+        if self.pointwise is not None:
+            fused = fuse_conv_and_bn(self.pointwise[0], self.pointwise[1])
+            padding = base.kernel_size[0] // 2
+            weight.add_(F.pad(fused.weight, [padding] * 4))
+            bias.add_(fused.bias)
+        if self.identity is not None:
+            bn = self.identity
+            identity_kernel = torch.zeros_like(weight)
+            indices = torch.arange(base.out_channels, device=weight.device)
+            local_channels = base.in_channels // base.groups
+            center = base.kernel_size[0] // 2
+            identity_kernel[indices, indices % local_channels, center, center] = 1
+            factor = bn.weight / torch.sqrt(bn.running_var + bn.eps)
+            weight.add_(identity_kernel * factor.reshape(-1, 1, 1, 1))
+            bias.add_(bn.bias - bn.running_mean * factor)
+        merged.weight.copy_(weight)
+        merged.bias.copy_(bias)
+        merged.train(False)
+        self.reparam = merged
+        self.deploy = True
+        del self.branches, self.pointwise, self.identity
+        return self
+
+
+class GhostModuleV3Rep(nn.Module):
+    """Ghost feature generation with reparameterizable primary and cheap stages."""
+
+    def __init__(self, inp, oup, kernel_size=1, ratio=2, dw_size=3, stride=1, relu=True):
+        super().__init__()
+        if ratio != 2:
+            raise ValueError("This GhostModuleV3Rep uses ratio=2")
+        self.oup = oup
+        intrinsic = math.ceil(oup / ratio)
+        self.primary_conv = RepGhostConv(inp, intrinsic, kernel_size, stride, relu=relu)
+        self.cheap_operation = RepGhostConv(intrinsic, intrinsic, dw_size,
+                                            groups=intrinsic, relu=relu)
+
+    def forward(self, x):
+        intrinsic = self.primary_conv(x)
+        generated = self.cheap_operation(intrinsic)
+        out = torch.cat((intrinsic, generated), dim=1)
+        return out if out.shape[1] == self.oup else out[:, :self.oup]
+
+
+class DFCAttention(nn.Module):
+    """Downsampled directional spatial gate for Ghost features.
+
+    Follows the DFC pattern in Huawei's GhostNet implementation: pooled 1x1
+    projection, horizontal/vertical depthwise convolutions, sigmoid and resize.
+    This custom bottleneck applies the gate after its optional stride DWConv.
+    """
+
+    def __init__(self, channels, kernel_size=5):
+        super().__init__()
+        if kernel_size < 1 or kernel_size % 2 == 0:
+            raise ValueError("DFC kernel_size must be a positive odd integer")
+        self.downsample = nn.AvgPool2d(2, stride=2, ceil_mode=True)
+        self.project = nn.Sequential(
+            nn.Conv2d(channels, channels, 1, bias=False),
+            nn.BatchNorm2d(channels),
+        )
+        self.horizontal = nn.Sequential(
+            nn.Conv2d(channels, channels, (1, kernel_size),
+                      padding=(0, kernel_size // 2), groups=channels, bias=False),
+            nn.BatchNorm2d(channels),
+        )
+        self.vertical = nn.Sequential(
+            nn.Conv2d(channels, channels, (kernel_size, 1),
+                      padding=(kernel_size // 2, 0), groups=channels, bias=False),
+            nn.BatchNorm2d(channels),
+        )
+
+    def forward(self, x):
+        attention = self.project(self.downsample(x))
+        attention = self.horizontal(attention)
+        attention = self.vertical(attention).sigmoid()
+        attention = F.interpolate(attention, size=x.shape[-2:], mode="nearest")
+        return x * attention
+
+
 class GhostBottleneckV3(nn.Module):
     """
-    GhostBottleneckV3 with optional SE Layer.
+    Custom Ghost bottleneck with DFC spatial attention (legacy SE checkpoints supported).
     Args:
         c1 (int): Input channels
         c2 (int): Output channels
         k (int): Kernel size
         s (int): Stride
+        eb (float): Bottleneck hidden channel ratio (default 2.0 for legacy compatibility; 1.0 or 0.5 for lightweight).
     """
 
-    def __init__(self, c1, c2, k=3, s=1):
+    def __init__(self, c1, c2, k=3, s=1, eb=2.0):
         super().__init__()
         self.c = int(c2)
 
-        # GhostNet expansion factor is usually 2; compute the hidden channels automatically
-        hidden_channel = int(c2 * 2)
+        # GhostNet expansion factor defaults to 2.0; eb=1.0/0.5 further compresses params & curbs overfitting
+        hidden_channel = max(int(c2 * eb), 8)
 
         # 1. Expansion (GhostModule)
-        self.ghost1 = GhostModuleV3Legacy(c1, hidden_channel, relu=True)
+        self.ghost1 = GhostModuleV3Rep(c1, hidden_channel, relu=True)
 
         # 2. Depthwise Conv (only when stride > 1)
         if s > 1:
@@ -2161,12 +2298,11 @@ class GhostBottleneckV3(nn.Module):
         else:
             self.conv_dw = nn.Identity()
 
-        # 3. Squeeze-and-Excitation (SE) module
-        # GhostNetV3 often adds SE inside the bottleneck to enhance features
-        self.se = GhostSeLayer(hidden_channel)
+        # 3. Directional spatial attention; replaces SE for newly built models.
+        self.dfc = DFCAttention(hidden_channel)
 
         # 4. Projection (GhostModule, no ReLU)
-        self.ghost2 = GhostModuleV3Legacy(hidden_channel, c2, relu=False)
+        self.ghost2 = GhostModuleV3Rep(hidden_channel, c2, relu=False)
 
         # Shortcut Connection
         if s == 1 and c1 == c2:
@@ -2182,43 +2318,66 @@ class GhostBottleneckV3(nn.Module):
     def forward(self, x):
         res = self.ghost1(x)
         res = self.conv_dw(res)
-        res = self.se(res)  # apply attention
+        if hasattr(self, "dfc"):
+            res = self.dfc(res)
+        else:
+            # Full-model legacy .pt files retain their SE submodule. Do not
+            # silently reinterpret old weights as a newly trained DFC model.
+            res = self.se(res)
         res = self.ghost2(res)
         return res + self.shortcut(x)
 
 
 # -------------------- GAM Attention module --------------------
 class GAM_Attention(nn.Module):
-    """Global Attention Mechanism."""
+    """Global Attention Mechanism (Liu et al., 2021).
 
-    def __init__(self, c1, c2, group=True, rate=4):
+    group=False (default) is the behaviour used by all existing experiments: two dense 7x7 convs in the
+    spatial branch, which is the dominant cost of C2GAM (~0.4M params at c=128). group=True follows the
+    official GAM option: grouped 7x7 convs (groups=rate) + channel shuffle, ~4x fewer spatial params.
+    (Before this fix the ``group`` argument existed but was silently ignored.)
+    """
+
+    def __init__(self, c1, c2, group=False, rate=4):
         super(GAM_Attention, self).__init__()
+        cm = max(int(c1 / rate), 1)
+        group = bool(group) and c1 % rate == 0 and cm % rate == 0 and c2 % rate == 0
+        self.group = group
+        self.rate = rate
 
         # 1. Channel Attention
         self.channel_attention = nn.Sequential(
-            nn.Linear(c1, int(c1 / rate)),
+            nn.Linear(c1, cm),
             nn.ReLU(inplace=True),
-            nn.Linear(int(c1 / rate), c1)
+            nn.Linear(cm, c1)
         )
 
         # 2. Spatial Attention
+        g = rate if group else 1
         self.spatial_attention = nn.Sequential(
-            nn.Conv2d(c1, int(c1 / rate), kernel_size=7, padding=3),
-            nn.BatchNorm2d(int(c1 / rate)),
+            nn.Conv2d(c1, cm, kernel_size=7, padding=3, groups=g),
+            nn.BatchNorm2d(cm),
             nn.ReLU(inplace=True),
-            nn.Conv2d(int(c1 / rate), c2, kernel_size=7, padding=3),
+            nn.Conv2d(cm, c2, kernel_size=7, padding=3, groups=g),
             nn.BatchNorm2d(c2)
         )
+
+    @staticmethod
+    def channel_shuffle(x, groups):
+        b, c, h, w = x.shape
+        return x.view(b, groups, c // groups, h, w).transpose(1, 2).reshape(b, c, h, w)
 
     def forward(self, x):
         b, c, h, w = x.shape
         # Channel
-        x_permute = x.permute(0, 2, 3, 1).view(b, -1, c)
+        x_permute = x.permute(0, 2, 3, 1).reshape(b, -1, c)
         x_att_permute = self.channel_attention(x_permute).view(b, h, w, c)
         x_channel_att = x_att_permute.permute(0, 3, 1, 2).sigmoid()
         x = x * x_channel_att
         # Spatial
         x_spatial_att = self.spatial_attention(x).sigmoid()
+        if getattr(self, "group", False):  # legacy pickles have no 'group' attr -> dense behaviour
+            x_spatial_att = self.channel_shuffle(x_spatial_att, self.rate)
         out = x * x_spatial_att
         return out
 
@@ -2226,16 +2385,17 @@ class GAM_Attention(nn.Module):
 class C2GAM(nn.Module):
     """
     C2GAM: CSP Bottleneck with Global Attention Mechanism.
+    yaml: ``C2GAM, [c2]`` (legacy, dense GAM) or ``C2GAM, [c2, 0.5, True]`` (grouped GAM + shuffle).
     """
 
-    def __init__(self, c1, c2, n=1, e=0.5):
+    def __init__(self, c1, c2, n=1, e=0.5, group=False):
         super().__init__()
-        assert c1 == c2
+        assert c1 == c2, f"C2GAM requires c1 == c2, got {c1} vs {c2}"
         self.c = int(c1 * e)
         self.cv1 = Conv(c1, 2 * self.c, 1, 1)
         self.cv2 = Conv(2 * self.c, c1, 1)
         # Feature Split -> GAM Attention -> Concat
-        self.m = nn.Sequential(*(GAM_Attention(self.c, self.c) for _ in range(n)))
+        self.m = nn.Sequential(*(GAM_Attention(self.c, self.c, group=group) for _ in range(n)))
 
     def forward(self, x):
         a, b = self.cv1(x).split((self.c, self.c), dim=1)
@@ -2248,42 +2408,87 @@ class MSECA(nn.Module):
     """
     Multi-Scale Effective Channel Attention (MSECA).
     Lightweight, multi-scale channel attention using parallel 1D convolutions.
+
+    fusion:
+        "avg" (default): sigmoid(mean_k conv_k(y)).
+        "sum" (legacy): sigmoid(sum_k conv_k(y)). Both linear aggregations can be fused.
+        "gate" : mean_k sigmoid(conv_k(y)). The per-branch non-linearity keeps the scales independent
+               (not collapsible into a single conv). Same parameter count (15), opt-in via yaml:
+               ``- [-1, 1, MSECA, [512, [3, 5, 7], "gate"]]``
     """
 
-    # Fix: add c2 to accept the output channels passed by YOLO
-    def __init__(self, c1, c2, scales=(3, 5, 7)):
-        super().__init__()
-        # Attention usually does not change channels, so c1 should equal c2.
-        # If not equal, we can assert, or simply ignore c2 and use c1.
+    _is_ghost_reparam = True
 
+    def __init__(self, c1, c2=None, scales=(3, 5, 7), fusion="avg"):
+        super().__init__()
+        if fusion not in {"avg", "sum", "gate", "gate_res"}:
+            raise ValueError(f"MSECA fusion must be 'avg', 'sum', 'gate', or 'gate_res', got {fusion!r}")
+        if not scales or any(k <= 0 or k % 2 == 0 for k in scales):
+            raise ValueError(f"MSECA kernel sizes must be odd to keep channel alignment, got {scales}")
+        self.fusion = fusion
+        self.deploy = False
         self.avg_pool = nn.AdaptiveAvgPool2d(1)
 
         # Multi-scale branches
         self.branches = nn.ModuleList([
             nn.Conv1d(1, 1, kernel_size=k, padding=k // 2, bias=False) for k in scales
         ])
+        if fusion == "gate_res":
+            for b in self.branches:
+                nn.init.zeros_(b.weight)
 
         self.sigmoid = nn.Sigmoid()
+
+    @torch.no_grad()
+    def switch_to_deploy(self):
+        """Collapse parallel bias-free 1D conv branches for AVG and legacy SUM."""
+        fusion = getattr(self, "fusion", "sum")
+        if getattr(self, "deploy", False) or fusion not in {"avg", "sum"}:
+            return self
+        k_max = max(b.kernel_size[0] for b in self.branches)
+        merged = nn.Conv1d(1, 1, kernel_size=k_max, padding=k_max // 2, bias=False)
+        merged = merged.to(device=self.branches[0].weight.device, dtype=self.branches[0].weight.dtype)
+        w = torch.zeros_like(merged.weight)
+        scale = 1.0 / len(self.branches) if fusion == "avg" else 1.0
+        for b in self.branches:
+            k = b.kernel_size[0]
+            pad = (k_max - k) // 2
+            w[..., pad:pad + k] += b.weight * scale
+        merged.weight.copy_(w)
+        merged.train(False)
+        self.reparam = merged
+        self.deploy = True
+        del self.branches
+        return self
 
     def forward(self, x):
         b, c, _, _ = x.shape
 
-        # Global Average Pooling -> [b, c, 1, 1]
-        y = self.avg_pool(x)
+        # Global Average Pooling -> [b, c, 1, 1] -> [b, 1, c] for 1D conv
+        y = self.avg_pool(x).view(b, 1, c)
 
-        # Reshape for 1D Conv: [b, 1, c]
-        y = y.view(b, 1, c)
-
-        # Multi-scale processing
-        out = 0
-        for branch in self.branches:
-            out += branch(y)
-
-        # Reshape back: [b, c, 1, 1]
-        out = out.view(b, c, 1, 1)
+        if getattr(self, "deploy", False):
+            att = self.sigmoid(self.reparam(y))
+        elif getattr(self, "fusion", "sum") == "gate_res":
+            att = self.sigmoid(self.branches[0](y))
+            for branch in self.branches[1:]:
+                att = att + self.sigmoid(branch(y))
+            att = 0.5 + att / len(self.branches)
+        elif getattr(self, "fusion", "sum") == "gate":  # legacy pickles have no 'fusion' attr -> "sum"
+            att = self.sigmoid(self.branches[0](y))
+            for branch in self.branches[1:]:
+                att = att + self.sigmoid(branch(y))
+            att = att / len(self.branches)
+        else:
+            out = self.branches[0](y)
+            for branch in self.branches[1:]:
+                out = out + branch(y)
+            if getattr(self, "fusion", "sum") == "avg":
+                out = out / len(self.branches)
+            att = self.sigmoid(out)
 
         # Scale input
-        return x * self.sigmoid(out)
+        return x * att.view(b, c, 1, 1)
 
 
 # -------------------- MobileNetV3 modules --------------------
@@ -2349,13 +2554,13 @@ class C3GhostV3(C3):
     Combines the CSP split mechanism (fewer parameters) with GhostNetV3 efficiency.
     """
 
-    def __init__(self, c1, c2, n=1, shortcut=True, g=1, e=0.5):
+    def __init__(self, c1, c2, n=1, shortcut=True, g=1, e=0.5, eb=2.0):
         # Call the parent C3 initializer
         super().__init__(c1, c2, n, shortcut, g, e)
         # Hidden channels
         c_ = int(c2 * e)
         # Key replacement: use GhostBottleneckV3 for the internal bottleneck sequence
-        self.m = nn.Sequential(*(GhostBottleneckV3(c_, c_) for _ in range(n)))
+        self.m = nn.Sequential(*(GhostBottleneckV3(c_, c_, eb=eb) for _ in range(n)))
 
 
 # -------------------- GhostModuleV3 (5-arg version) --------------------

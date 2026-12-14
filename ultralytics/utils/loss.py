@@ -119,6 +119,10 @@ class BboxLoss(nn.Module):
             iou_type (str): bounding-box regression loss type, "siou" or "ciou" (default siou).
         """
         super().__init__()
+        iou_type = str(iou_type).strip().lower()
+        if iou_type not in {"siou", "ciou"}:
+            # Previously any typo (e.g. "SIoU ", "s-iou") silently fell back to CIoU and contaminated ablations
+            raise ValueError(f"Unsupported iou_type '{iou_type}', expected 'siou' or 'ciou' (env ULTRALYTICS_IOU_LOSS)")
         self.iou_type = iou_type
         self.dfl_loss = DFLoss(reg_max) if reg_max > 1 else None
 
@@ -377,6 +381,11 @@ class v8DetectionLoss:
             topk2=tal_topk2,
         )
         self.bbox_loss = BboxLoss(m.reg_max, iou_type=os.getenv("ULTRALYTICS_IOU_LOSS", "siou")).to(device)
+        if not getattr(BboxLoss, "_iou_type_logged", False):  # make the active box loss visible in train logs
+            from ultralytics.utils import LOGGER
+
+            LOGGER.info(f"Box regression IoU loss: {self.bbox_loss.iou_type.upper()} (env ULTRALYTICS_IOU_LOSS)")
+            BboxLoss._iou_type_logged = True
         self.proj = torch.arange(m.reg_max, dtype=torch.float, device=device)
 
     def preprocess(self, targets: torch.Tensor, batch_size: int, scale_tensor: torch.Tensor) -> torch.Tensor:
