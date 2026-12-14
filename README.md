@@ -34,7 +34,9 @@ Supply your own YOLO-format dataset and compatible model checkpoints to run the 
 
 ## Manuscript
 
-Wei Wang, Xinwei Zhang, Zeen Wang, Longfei Wang, and Cheng Qian. *GMS-YOLO: A Lightweight Framework for Early-Stage Maize Tassel Detection and Edge Deployment in Field Images*. Manuscript prepared for Scientific Reports.
+Wei Wang, Xinwei Zhang, Zeen Wang, Longfei Wang, and Cheng Qian. *GMS-YOLO: A Lightweight Framework for Early-Stage Maize Tassel Detection and Edge Deployment in Field Images*. Manuscript prepared for *Scientific Reports*.
+
+Archived release (Zenodo DOI): https://doi.org/10.5281/zenodo.21996481
 
 ## License
 
