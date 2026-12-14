@@ -121,7 +121,7 @@ class BboxLoss(nn.Module):
         super().__init__()
         iou_type = str(iou_type).strip().lower()
         if iou_type not in {"siou", "ciou"}:
-            # Previously any typo (e.g. "SIoU ", "s-iou") silently fell back to CIoU and contaminated ablations
+            # Validate iou_type explicitly to ensure the intended IoU loss is used.
             raise ValueError(f"Unsupported iou_type '{iou_type}', expected 'siou' or 'ciou' (env ULTRALYTICS_IOU_LOSS)")
         self.iou_type = iou_type
         self.dfl_loss = DFLoss(reg_max) if reg_max > 1 else None

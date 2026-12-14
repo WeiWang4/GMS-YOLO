@@ -1,5 +1,4 @@
 # Ablation: YOLO11n + C2GAM only
-architecture_revision: repghost-dfc-ablation-c2gam
 nc: 1
 scales:
   n: [0.50, 0.25, 1024]

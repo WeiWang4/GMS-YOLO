@@ -1,7 +1,5 @@
-# RepGhost + DFC + C2GAM + branch-averaged MSECA (AVG)
-architecture_revision: repghost-dfc-20261119
-# Ultralytics YOLO11n-Ghost-C2GAM-MSECA 🚀
-# Lightweight modification: GhostNetV3 Backbone + C2GAM + MSECA Head
+# GMS-YOLO: C3GhostV3 (DFC) + C2GAM + branch-averaged MSECA (AVG)
+# Lightweight architecture: GhostNetV3 Backbone (DFC) + C2GAM + MSECA Head
 
 nc: 1
 scales:

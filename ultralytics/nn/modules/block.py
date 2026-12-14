@@ -2270,13 +2270,13 @@ class DFCAttention(nn.Module):
 
 class GhostBottleneckV3(nn.Module):
     """
-    Custom Ghost bottleneck with DFC spatial attention (legacy SE checkpoints supported).
+    Custom Ghost bottleneck with DFC spatial attention.
     Args:
         c1 (int): Input channels
         c2 (int): Output channels
         k (int): Kernel size
         s (int): Stride
-        eb (float): Bottleneck hidden channel ratio (default 2.0 for legacy compatibility; 1.0 or 0.5 for lightweight).
+        eb (float): Bottleneck hidden channel ratio (default 2.0; 1.0 or 0.5 for lightweight variants).
     """
 
     def __init__(self, c1, c2, k=3, s=1, eb=2.0):
@@ -2298,7 +2298,7 @@ class GhostBottleneckV3(nn.Module):
         else:
             self.conv_dw = nn.Identity()
 
-        # 3. Directional spatial attention; replaces SE for newly built models.
+        # 3. Decoupled Fully Connected (DFC) spatial attention.
         self.dfc = DFCAttention(hidden_channel)
 
         # 4. Projection (GhostModule, no ReLU)
@@ -2320,9 +2320,7 @@ class GhostBottleneckV3(nn.Module):
         res = self.conv_dw(res)
         if hasattr(self, "dfc"):
             res = self.dfc(res)
-        else:
-            # Full-model legacy .pt files retain their SE submodule. Do not
-            # silently reinterpret old weights as a newly trained DFC model.
+        elif hasattr(self, "se"):
             res = self.se(res)
         res = self.ghost2(res)
         return res + self.shortcut(x)
@@ -2332,10 +2330,8 @@ class GhostBottleneckV3(nn.Module):
 class GAM_Attention(nn.Module):
     """Global Attention Mechanism (Liu et al., 2021).
 
-    group=False (default) is the behaviour used by all existing experiments: two dense 7x7 convs in the
-    spatial branch, which is the dominant cost of C2GAM (~0.4M params at c=128). group=True follows the
-    official GAM option: grouped 7x7 convs (groups=rate) + channel shuffle, ~4x fewer spatial params.
-    (Before this fix the ``group`` argument existed but was silently ignored.)
+    group=False (default) uses standard 7x7 convolutions in the spatial branch.
+    group=True uses grouped 7x7 convolutions (groups=rate) followed by channel shuffle.
     """
 
     def __init__(self, c1, c2, group=False, rate=4):
@@ -2376,7 +2372,7 @@ class GAM_Attention(nn.Module):
         x = x * x_channel_att
         # Spatial
         x_spatial_att = self.spatial_attention(x).sigmoid()
-        if getattr(self, "group", False):  # legacy pickles have no 'group' attr -> dense behaviour
+        if getattr(self, "group", False):
             x_spatial_att = self.channel_shuffle(x_spatial_att, self.rate)
         out = x * x_spatial_att
         return out
@@ -2385,7 +2381,7 @@ class GAM_Attention(nn.Module):
 class C2GAM(nn.Module):
     """
     C2GAM: CSP Bottleneck with Global Attention Mechanism.
-    yaml: ``C2GAM, [c2]`` (legacy, dense GAM) or ``C2GAM, [c2, 0.5, True]`` (grouped GAM + shuffle).
+    yaml: ``C2GAM, [c2]`` (dense GAM) or ``C2GAM, [c2, 0.5, True]`` (grouped GAM + shuffle).
     """
 
     def __init__(self, c1, c2, n=1, e=0.5, group=False):
@@ -2411,10 +2407,8 @@ class MSECA(nn.Module):
 
     fusion:
         "avg" (default): sigmoid(mean_k conv_k(y)).
-        "sum" (legacy): sigmoid(sum_k conv_k(y)). Both linear aggregations can be fused.
-        "gate" : mean_k sigmoid(conv_k(y)). The per-branch non-linearity keeps the scales independent
-               (not collapsible into a single conv). Same parameter count (15), opt-in via yaml:
-               ``- [-1, 1, MSECA, [512, [3, 5, 7], "gate"]]``
+        "sum": sigmoid(sum_k conv_k(y)).
+        "gate": mean_k sigmoid(conv_k(y)).
     """
 
     _is_ghost_reparam = True
@@ -2441,7 +2435,7 @@ class MSECA(nn.Module):
 
     @torch.no_grad()
     def switch_to_deploy(self):
-        """Collapse parallel bias-free 1D conv branches for AVG and legacy SUM."""
+        """Collapse parallel bias-free 1D conv branches into a single equivalent 1D convolution."""
         fusion = getattr(self, "fusion", "sum")
         if getattr(self, "deploy", False) or fusion not in {"avg", "sum"}:
             return self
@@ -2474,7 +2468,7 @@ class MSECA(nn.Module):
             for branch in self.branches[1:]:
                 att = att + self.sigmoid(branch(y))
             att = 0.5 + att / len(self.branches)
-        elif getattr(self, "fusion", "sum") == "gate":  # legacy pickles have no 'fusion' attr -> "sum"
+        elif getattr(self, "fusion", "sum") == "gate":
             att = self.sigmoid(self.branches[0](y))
             for branch in self.branches[1:]:
                 att = att + self.sigmoid(branch(y))

@@ -1,7 +1,5 @@
-# RepGhost + DFC + C2GAM + branch-averaged MSECA (AVG)
-architecture_revision: repghost-dfc-20261119
-# Ultralytics YOLO11n-Ghost-C2GAM-MSECA 🚀
-# Lightweight modification: GhostNetV3 Backbone + C2GAM + MSECA Head
+# Ablation: YOLO11n + C3GhostV3 (DFC) + C2GAM + branch-averaged MSECA (AVG)
+# Use --iou ciou for CIoU ablation, or --iou siou for the full GMS-YOLO configuration
 
 nc: 1
 scales:

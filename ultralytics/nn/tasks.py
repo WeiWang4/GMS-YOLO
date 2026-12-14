@@ -278,8 +278,7 @@ class BaseModel(torch.nn.Module):
         Returns:
             (torch.nn.Module): The fused model is returned.
         """
-        # Collapse Ghost training branches before standard Conv-BN fusion.
-        # New modules are opt-in; legacy checkpoint architectures stay intact.
+        # Reparameterize Ghost and MSECA branches before standard Conv-BN fusion.
         ghost_modules = [module for module in self.model.modules()
                          if getattr(module, "_is_ghost_reparam", False)]
         if ghost_modules:

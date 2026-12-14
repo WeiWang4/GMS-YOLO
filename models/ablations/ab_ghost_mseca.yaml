@@ -1,5 +1,4 @@
 # Ablation: YOLO11n + C3GhostV3 + MSECA
-architecture_revision: repghost-dfc-ablation-ghost-mseca
 nc: 1
 scales:
   n: [0.50, 0.25, 1024]
