@@ -1,7 +1,9 @@
 # -*- coding: utf-8 -*-
 """GMS-YOLO training script
 Usage:
-    python scripts/train.py --data data.yaml
+    python scripts/train.py --data data.yaml --seed 0            # Dataset A protocol (from scratch, seeds 0/1/2)
+    python scripts/train.py --data data.yaml --pretrained yolo11n.pt   # Dataset B protocol (COCO-pretrained init)
+Hyperparameters are documented in configs/train_hyp.yaml.
 Options: --epochs --imgsz --batch --workers --device --seed --name
 """
 import argparse
@@ -66,6 +68,16 @@ def main():
         exist_ok=False,
         optimizer="AdamW",
         patience=args.patience,
+        # Online augmentation (explicit for reproducibility; Ultralytics 8.4.84 defaults)
+        mosaic=1.0,
+        close_mosaic=10,
+        fliplr=0.5,
+        scale=0.5,
+        translate=0.1,
+        hsv_h=0.015,
+        hsv_s=0.7,
+        hsv_v=0.4,
+        mixup=0.0,
     )
 
 

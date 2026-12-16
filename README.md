@@ -33,6 +33,27 @@ python scripts/predict.py --weights path/to/best.pt --source path/to/images
 python scripts/benchmark.py --weights path/to/best.pt --device cpu
 ```
 
+## Reproducibility
+
+All hyperparameters are listed in [`configs/train_hyp.yaml`](configs/train_hyp.yaml) and set explicitly in `scripts/train.py`:
+
+- **Framework**: bundled Ultralytics 8.4.84; Python 3.11, PyTorch 2.7.0, CUDA 11.8
+- **Optimization**: AdamW, lr0 = 0.001 (linear decay to 1e-5), momentum 0.937, weight decay 0.0005, 3 warm-up epochs, batch 8 (nominal 64), 640 × 640, 300 epochs, early-stopping patience 100, AMP, deterministic seeding
+- **Loss**: SIoU + DFL (box 7.5, cls 0.5, dfl 1.5); CIoU via `--iou ciou`
+- **Online augmentation**: mosaic 1.0 (disabled in the final 10 epochs), fliplr 0.5, scale 0.5, translate 0.1, HSV (0.015, 0.7, 0.4), mixup 0.0
+- **Offline augmentation** (training split only, after 8:1:1 partitioning): `scripts/offline_augment.py` (brightness ±0.2, rotation ±30°, 1–4 shadows, contrast 0.8–1.2)
+- **Protocols**: Dataset A — from scratch, seeds 0, 1, 2; Dataset B — COCO-pretrained initialization (`--pretrained yolo11n.pt`)
+- **Evaluation**: conf 0.001, NMS IoU 0.70 (`scripts/val.py`); visualization conf 0.50
+
+### Module placement (`models/GMS-YOLO.yaml`)
+
+| Layer(s) | Module | Role |
+| --- | --- | --- |
+| 2, 4, 6, 8 (backbone); 14, 18, 22, 26 (neck) | C3GhostV3 (DFC attention) | Replace C3k2 for lightweight directional feature extraction |
+| 10 | C2GAM | Replaces C2PSA after SPPF for global context |
+| 13, 17, 21, 25 | MSECA (branch-averaged, k = 3/5/7) | Channel recalibration after each neck Concat |
+| Loss | SIoU | Bounding-box regression |
+
 ## Raspberry Pi 5 Edge Benchmarking
 
 Install `ncnn` on the Raspberry Pi 5 for NCNN FP16 execution. The benchmark script loads PyTorch checkpoints and exports the NCNN FP16 model on-device when needed.
